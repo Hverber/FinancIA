@@ -1,0 +1,21 @@
+{
+  "granularidade": "diaria",
+  "previsao": {
+    "Prophet": {
+      "mape": 121.12,
+      "rmse": 1345.09,
+      "aceitavel": false
+    },
+    "ARIMA": {
+      "mape": 97.35,
+      "rmse": 1264.39,
+      "aceitavel": false
+    }
+  },
+  "modelo_selecionado": "ARIMA",
+  "classificacao": {
+    "acuracia": 88.89
+  },
+  "anomalias_detectadas": 45,
+  "total_registros": 900
+}

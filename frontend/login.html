@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Entrar — FinancIA</title>
+<link rel="icon" href="assets/logo.png" />
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="auth-screen">
+    <section class="auth-visual">
+      <div class="brand-row">
+        <img src="assets/logo.png" alt="FinancIA" />
+        <span>FinancIA</span>
+      </div>
+      <div class="pitch">
+        <h2>Contabilidade preditiva, orientada por dados.</h2>
+        <p>Previsão de fluxo de caixa, categorização automática de lançamentos e detecção de anomalias — em uma única plataforma para gestão financeira de pequenas e médias empresas.</p>
+        <div class="stat-row">
+          <div><div class="n">Prophet + ARIMA</div><div class="l">previsão de séries temporais</div></div>
+          <div><div class="n">Random Forest</div><div class="l">categorização automática</div></div>
+        </div>
+      </div>
+      <div></div>
+    </section>
+
+    <section class="auth-form-side">
+      <div class="auth-form-card">
+        <h1>Bem-vindo de volta</h1>
+        <p class="lead">Entre com sua conta para acessar o painel financeiro.</p>
+
+        <div class="form-error" id="form-error"></div>
+
+        <form id="login-form">
+          <div class="field">
+            <label for="email">E-mail</label>
+            <input class="input" type="email" id="email" placeholder="voce@empresa.com" required />
+          </div>
+          <div class="field">
+            <label for="senha">Senha</label>
+            <input class="input" type="password" id="senha" placeholder="••••••••" required />
+          </div>
+          <button class="btn btn-primary btn-block" type="submit" id="submit-btn">Entrar</button>
+        </form>
+
+        <p class="auth-switch">Ainda não tem conta? <a href="cadastro.html">Criar conta</a></p>
+      </div>
+    </section>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script>
+    if (isAuthenticated()) window.location.href = "dashboard.html";
+
+    const form = document.getElementById("login-form");
+    const errorBox = document.getElementById("form-error");
+    const submitBtn = document.getElementById("submit-btn");
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      errorBox.classList.remove("visible");
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = '<span class="spinner"></span> Entrando...';
+
+      const email = document.getElementById("email").value.trim();
+      const senha = document.getElementById("senha").value;
+
+      try {
+        const resp = await PrincipalAPI.login(email, senha);
+        if (resp.erro) throw new Error(resp.erro);
+        localStorage.setItem("financia_token", resp.token);
+        localStorage.setItem("financia_email", resp.email);
+        window.location.href = "dashboard.html";
+      } catch (err) {
+        errorBox.textContent = err.message;
+        errorBox.classList.add("visible");
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Entrar";
+      }
+    });
+  </script>
+</body>
+</html>

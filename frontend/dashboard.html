@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Visão geral — FinancIA</title>
+<link rel="icon" href="assets/logo.png" />
+<link rel="stylesheet" href="css/style.css" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebar-mount"></div>
+
+    <main class="main">
+      <div class="topbar">
+        <div>
+          <span class="eyebrow">Painel</span>
+          <h1>Visão geral</h1>
+          <p class="subtitle">Panorama financeiro consolidado e previsão de fluxo de caixa.</p>
+        </div>
+        <a href="transacoes.html" class="btn btn-primary">+ Novo lançamento</a>
+      </div>
+
+      <div class="grid grid-4" style="margin-bottom: 20px;">
+        <div class="kpi-card">
+          <div class="kpi-label">Receitas (registradas)</div>
+          <div class="kpi-value mono" id="kpi-receitas">—</div>
+          <div class="kpi-delta up" id="kpi-receitas-count"></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Despesas (registradas)</div>
+          <div class="kpi-value mono" id="kpi-despesas">—</div>
+          <div class="kpi-delta down" id="kpi-despesas-count"></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Saldo líquido</div>
+          <div class="kpi-value mono" id="kpi-saldo">—</div>
+          <div class="kpi-delta neutral" id="kpi-saldo-status"></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Previsão (próximo período)</div>
+          <div class="kpi-value mono" id="kpi-previsao">—</div>
+          <div class="kpi-delta neutral" id="kpi-modelo-usado"></div>
+        </div>
+      </div>
+
+      <div class="grid grid-2" style="margin-bottom: 20px;">
+        <div class="card">
+          <div class="card-header">
+            <h3>Previsão de fluxo de caixa</h3>
+            <span class="badge badge-violet" id="badge-modelo">—</span>
+          </div>
+          <div id="chart-wrap" style="height:280px;">
+            <canvas id="forecast-chart"></canvas>
+          </div>
+          <div class="empty-state hidden" id="chart-empty">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 17l6-6 4 4 8-9M3 3v18h18" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <p>Nenhum modelo treinado ainda.</p>
+            <p style="margin-top:6px;"><a href="previsoes.html" style="color:var(--violet-300); font-weight:600;">Treinar modelo em Previsões →</a></p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>Alertas recentes</h3>
+            <a href="alertas.html" class="hint" style="color:var(--violet-300);">ver todos</a>
+          </div>
+          <div id="alertas-list"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h3>Últimos lançamentos</h3>
+          <a href="transacoes.html" class="hint" style="color:var(--violet-300);">ver todos</a>
+        </div>
+        <table>
+          <thead>
+            <tr><th>Descrição</th><th>Categoria</th><th>Tipo</th><th style="text-align:right;">Valor</th></tr>
+          </thead>
+          <tbody id="tx-tbody"></tbody>
+        </table>
+        <div class="empty-state hidden" id="tx-empty">
+          <p>Nenhum lançamento registrado ainda.</p>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script>
+    requireAuth();
+    renderSidebar("dashboard.html");
+
+    let chartInstance = null;
+
+    function chartTheme() {
+      const styles = getComputedStyle(document.documentElement);
+      return {
+        violet: styles.getPropertyValue("--violet-400").trim(),
+        cyan: styles.getPropertyValue("--cyan-400").trim(),
+        text: styles.getPropertyValue("--text-secondary").trim(),
+        grid: "rgba(255,255,255,0.06)",
+      };
+    }
+
+    async function carregarTransacoes() {
+      const tbody = document.getElementById("tx-tbody");
+      const empty = document.getElementById("tx-empty");
+      try {
+        const txs = await PrincipalAPI.listarTransacoes();
+        const receitas = txs.filter((t) => t.tipo === "receita").reduce((a, t) => a + t.valor, 0);
+        const despesas = txs.filter((t) => t.tipo === "despesa").reduce((a, t) => a + t.valor, 0);
+
+        document.getElementById("kpi-receitas").textContent = formatBRL(receitas);
+        document.getElementById("kpi-receitas-count").textContent = `${txs.filter(t=>t.tipo==='receita').length} lançamentos`;
+        document.getElementById("kpi-despesas").textContent = formatBRL(despesas);
+        document.getElementById("kpi-despesas-count").textContent = `${txs.filter(t=>t.tipo==='despesa').length} lançamentos`;
+        document.getElementById("kpi-saldo").textContent = formatBRL(receitas - despesas);
+        const saldoEl = document.getElementById("kpi-saldo-status");
+        saldoEl.textContent = receitas - despesas >= 0 ? "Positivo" : "Negativo";
+        saldoEl.className = "kpi-delta " + (receitas - despesas >= 0 ? "up" : "down");
+
+        if (!txs.length) {
+          empty.classList.remove("hidden");
+          return;
+        }
+        empty.classList.add("hidden");
+        tbody.innerHTML = txs
+          .slice(-6)
+          .reverse()
+          .map(
+            (t) => `
+          <tr>
+            <td>${t.descricao || "—"}</td>
+            <td><span class="badge badge-violet">${t.categoria}</span></td>
+            <td><span class="pill-tipo pill-${t.tipo}">${t.tipo}</span></td>
+            <td class="mono" style="text-align:right;">${formatBRL(t.valor)}</td>
+          </tr>`
+          )
+          .join("");
+      } catch (err) {
+        empty.classList.remove("hidden");
+        empty.querySelector("p").textContent = err.message;
+      }
+    }
+
+    async function carregarPrevisao() {
+      const empty = document.getElementById("chart-empty");
+      const canvasWrap = document.getElementById("chart-wrap");
+      try {
+        let granularidade = "diaria";
+        try {
+          const metricas = await MLAPI.metricas();
+          granularidade = metricas.granularidade || "diaria";
+        } catch (_) { /* segue com o padrão diário */ }
+
+        const horizonte = granularidade === "semanal" ? 12 : 30;
+        const resp = await MLAPI.prever(horizonte);
+        empty.classList.add("hidden");
+        canvasWrap.classList.remove("hidden");
+
+        document.getElementById("badge-modelo").textContent = resp.modelo_utilizado;
+        document.getElementById("kpi-modelo-usado").textContent = `via ${resp.modelo_utilizado}`;
+
+        const totalPeriodo = resp.previsao.reduce((a, p) => a + p.fluxo_previsto, 0);
+        document.getElementById("kpi-previsao").textContent = formatBRL(totalPeriodo);
+
+        const theme = chartTheme();
+        const ctx = document.getElementById("forecast-chart").getContext("2d");
+        if (chartInstance) chartInstance.destroy();
+        chartInstance = new Chart(ctx, {
+          type: "line",
+          data: {
+            labels: resp.previsao.map((p) => formatDate(p.data)),
+            datasets: [
+              {
+                label: "Fluxo de caixa previsto",
+                data: resp.previsao.map((p) => p.fluxo_previsto),
+                borderColor: theme.violet,
+                backgroundColor: "rgba(124,58,237,0.15)",
+                fill: true,
+                tension: 0.35,
+                pointRadius: 0,
+                borderWidth: 2.5,
+              },
+            ],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+              x: { ticks: { color: theme.text, maxTicksLimit: 8 }, grid: { display: false } },
+              y: { ticks: { color: theme.text }, grid: { color: theme.grid } },
+            },
+          },
+        });
+      } catch (err) {
+        canvasWrap.classList.add("hidden");
+        empty.classList.remove("hidden");
+      }
+    }
+
+    async function carregarAlertas() {
+      const list = document.getElementById("alertas-list");
+      try {
+        const [fin, ml, fiscal] = await Promise.all([
+          AlertaAPI.listar("financeiros").catch(() => []),
+          AlertaAPI.listar("ml").catch(() => []),
+          AlertaAPI.listar("fiscais").catch(() => []),
+        ]);
+        const alertas = [...fin, ...ml, ...fiscal];
+        if (!alertas.length) {
+          list.innerHTML = `<div class="empty-state" style="padding:24px 0;"><p>Nenhum alerta no momento.</p></div>`;
+          return;
+        }
+        list.innerHTML = alertas
+          .slice(-5)
+          .reverse()
+          .map(
+            (a) => `<div style="display:flex; gap:10px; align-items:flex-start; padding:10px 0; border-bottom:1px solid var(--border-subtle);">
+              <span class="badge badge-warning">${a.tipo || "alerta"}</span>
+              <p style="font-size:13px;">${a.mensagem}</p>
+            </div>`
+          )
+          .join("");
+      } catch (err) {
+        list.innerHTML = `<div class="empty-state" style="padding:24px 0;"><p>Serviço de alertas indisponível.</p></div>`;
+      }
+    }
+
+    carregarTransacoes();
+    carregarPrevisao();
+    carregarAlertas();
+  </script>
+</body>
+</html>

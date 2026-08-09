@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Alertas — FinancIA</title>
+<link rel="icon" href="assets/logo.png" />
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebar-mount"></div>
+
+    <main class="main">
+      <div class="topbar">
+        <div>
+          <span class="eyebrow">Monitoramento</span>
+          <h1>Alertas</h1>
+          <p class="subtitle">Notificações financeiras, fiscais e geradas pelo modelo de ML.</p>
+        </div>
+        <button class="btn btn-secondary" id="refresh-btn">Atualizar</button>
+      </div>
+
+      <div class="grid grid-3">
+        <div class="card">
+          <div class="card-header">
+            <h3>Financeiros</h3>
+            <span class="badge badge-danger">despesas altas</span>
+          </div>
+          <div id="lista-financeiros"></div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h3>Modelo (ML)</h3>
+            <span class="badge badge-violet">previsões</span>
+          </div>
+          <div id="lista-ml"></div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h3>Fiscais</h3>
+            <span class="badge badge-warning">obrigações</span>
+          </div>
+          <div id="lista-fiscais"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script>
+    requireAuth();
+    renderSidebar("alertas.html");
+
+    function renderLista(elId, alertas) {
+      const el = document.getElementById(elId);
+      if (!alertas || !alertas.length) {
+        el.innerHTML = `<div class="empty-state" style="padding:20px 0;"><p>Nenhum alerta.</p></div>`;
+        return;
+      }
+      el.innerHTML = alertas
+        .slice()
+        .reverse()
+        .map((a) => {
+          const msg = typeof a === "string" ? a : a.mensagem;
+          return `<div style="padding:10px 0; border-bottom:1px solid var(--border-subtle); font-size:13.5px; color:var(--text-secondary);">${msg}</div>`;
+        })
+        .join("");
+    }
+
+    async function carregar() {
+      try {
+        const financeiros = await AlertaAPI.listar("financeiros");
+        renderLista("lista-financeiros", financeiros.alertas || financeiros);
+      } catch (_) {
+        renderLista("lista-financeiros", null);
+      }
+      try {
+        const ml = await AlertaAPI.listar("ml");
+        renderLista("lista-ml", ml.alertas || ml);
+      } catch (_) {
+        renderLista("lista-ml", null);
+      }
+      try {
+        const fiscal = await FiscalAPI.alertas();
+        renderLista("lista-fiscais", fiscal.alertas);
+      } catch (_) {
+        renderLista("lista-fiscais", null);
+      }
+    }
+
+    document.getElementById("refresh-btn").addEventListener("click", carregar);
+    carregar();
+  </script>
+</body>
+</html>

@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Criar conta — FinancIA</title>
+<link rel="icon" href="assets/logo.png" />
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="auth-screen">
+    <section class="auth-visual">
+      <div class="brand-row">
+        <img src="assets/logo.png" alt="FinancIA" />
+        <span>FinancIA</span>
+      </div>
+      <div class="pitch">
+        <h2>Leve sua contabilidade do retrospectivo ao preditivo.</h2>
+        <p>Cadastre sua empresa e comece a treinar o modelo com seus próprios lançamentos financeiros — receitas, despesas e impostos.</p>
+        <div class="stat-row">
+          <div><div class="n">MAPE / RMSE</div><div class="l">métricas reais de acurácia</div></div>
+          <div><div class="n">Isolation Forest</div><div class="l">detecção de anomalias</div></div>
+        </div>
+      </div>
+      <div></div>
+    </section>
+
+    <section class="auth-form-side">
+      <div class="auth-form-card">
+        <h1>Criar sua conta</h1>
+        <p class="lead">Leva menos de um minuto.</p>
+
+        <div class="form-error" id="form-error"></div>
+
+        <form id="cadastro-form">
+          <div class="field">
+            <label for="nome">Nome</label>
+            <input class="input" type="text" id="nome" placeholder="Seu nome" required />
+          </div>
+          <div class="field">
+            <label for="email">E-mail</label>
+            <input class="input" type="email" id="email" placeholder="voce@empresa.com" required />
+          </div>
+          <div class="field">
+            <label for="senha">Senha</label>
+            <input class="input" type="password" id="senha" placeholder="Mínimo 6 caracteres" minlength="6" required />
+          </div>
+          <button class="btn btn-primary btn-block" type="submit" id="submit-btn">Criar conta</button>
+        </form>
+
+        <p class="auth-switch">Já tem conta? <a href="login.html">Entrar</a></p>
+      </div>
+    </section>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script>
+    if (isAuthenticated()) window.location.href = "dashboard.html";
+
+    const form = document.getElementById("cadastro-form");
+    const errorBox = document.getElementById("form-error");
+    const submitBtn = document.getElementById("submit-btn");
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      errorBox.classList.remove("visible");
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = '<span class="spinner"></span> Criando...';
+
+      const nome = document.getElementById("nome").value.trim();
+      const email = document.getElementById("email").value.trim();
+      const senha = document.getElementById("senha").value;
+
+      try {
+        const resp = await PrincipalAPI.cadastrar(nome, email, senha);
+        if (resp.erro) throw new Error(resp.erro);
+
+        const loginResp = await PrincipalAPI.login(email, senha);
+        if (loginResp.erro) throw new Error(loginResp.erro);
+
+        localStorage.setItem("financia_token", loginResp.token);
+        localStorage.setItem("financia_email", loginResp.email);
+        localStorage.setItem("financia_nome", nome);
+        window.location.href = "dashboard.html";
+      } catch (err) {
+        errorBox.textContent = err.message;
+        errorBox.classList.add("visible");
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Criar conta";
+      }
+    });
+  </script>
+</body>
+</html>

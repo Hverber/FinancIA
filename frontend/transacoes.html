@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Lançamentos — FinancIA</title>
+<link rel="icon" href="assets/logo.png" />
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebar-mount"></div>
+
+    <main class="main">
+      <div class="topbar">
+        <div>
+          <span class="eyebrow">Lançamentos</span>
+          <h1>Transações contábeis</h1>
+          <p class="subtitle">Registre receitas e despesas para alimentar o modelo preditivo.</p>
+        </div>
+      </div>
+
+      <div class="grid grid-2">
+        <div class="card">
+          <div class="card-header">
+            <h3>Histórico</h3>
+            <span class="hint" id="tx-count"></span>
+          </div>
+          <table>
+            <thead>
+              <tr><th>Descrição</th><th>Categoria</th><th>Tipo</th><th style="text-align:right;">Valor</th></tr>
+            </thead>
+            <tbody id="tx-tbody"></tbody>
+          </table>
+          <div class="empty-state hidden" id="tx-empty">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 6h16M4 12h16M4 18h9" stroke-linecap="round"/></svg>
+            <p>Nenhum lançamento registrado ainda.</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h3>Novo lançamento</h3></div>
+          <div class="form-error" id="form-error"></div>
+          <form id="tx-form">
+            <div class="field">
+              <label for="descricao">Descrição</label>
+              <input class="input" id="descricao" placeholder="Ex.: Pagamento de fornecedor" required />
+            </div>
+            <div class="field">
+              <label for="tipo">Tipo</label>
+              <select class="input" id="tipo" required>
+                <option value="receita">Receita</option>
+                <option value="despesa" selected>Despesa</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="categoria">Categoria</label>
+              <input class="input" id="categoria" placeholder="Ex.: fornecedores, salários, vendas..." required />
+            </div>
+            <div class="field">
+              <label for="valor">Valor (R$)</label>
+              <input class="input" id="valor" type="number" step="0.01" min="0" placeholder="0,00" required />
+            </div>
+            <button class="btn btn-primary btn-block" type="submit" id="submit-btn">Registrar lançamento</button>
+          </form>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script>
+    requireAuth();
+    renderSidebar("transacoes.html");
+
+    async function carregarTransacoes() {
+      const tbody = document.getElementById("tx-tbody");
+      const empty = document.getElementById("tx-empty");
+      try {
+        const txs = await PrincipalAPI.listarTransacoes();
+        document.getElementById("tx-count").textContent = `${txs.length} registro(s)`;
+        if (!txs.length) {
+          empty.classList.remove("hidden");
+          tbody.innerHTML = "";
+          return;
+        }
+        empty.classList.add("hidden");
+        tbody.innerHTML = txs
+          .slice()
+          .reverse()
+          .map(
+            (t) => `
+          <tr>
+            <td>${t.descricao || "—"}</td>
+            <td><span class="badge badge-violet">${t.categoria}</span></td>
+            <td><span class="pill-tipo pill-${t.tipo}">${t.tipo}</span></td>
+            <td class="mono" style="text-align:right;">${formatBRL(t.valor)}</td>
+          </tr>`
+          )
+          .join("");
+      } catch (err) {
+        empty.classList.remove("hidden");
+        empty.querySelector("p").textContent = err.message;
+      }
+    }
+
+    const form = document.getElementById("tx-form");
+    const errorBox = document.getElementById("form-error");
+    const submitBtn = document.getElementById("submit-btn");
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      errorBox.classList.remove("visible");
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = '<span class="spinner"></span> Registrando...';
+
+      const tx = {
+        descricao: document.getElementById("descricao").value.trim(),
+        tipo: document.getElementById("tipo").value,
+        categoria: document.getElementById("categoria").value.trim(),
+        valor: parseFloat(document.getElementById("valor").value),
+      };
+
+      try {
+        const resp = await PrincipalAPI.registrarTransacao(tx);
+        if (resp.erro) throw new Error(resp.erro);
+        showToast("Lançamento registrado com sucesso.");
+        form.reset();
+        document.getElementById("tipo").value = "despesa";
+        carregarTransacoes();
+      } catch (err) {
+        errorBox.textContent = err.message;
+        errorBox.classList.add("visible");
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Registrar lançamento";
+      }
+    });
+
+    carregarTransacoes();
+  </script>
+</body>
+</html>

@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Previsões (ML) — FinancIA</title>
+<link rel="icon" href="assets/logo.png" />
+<link rel="stylesheet" href="css/style.css" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebar-mount"></div>
+
+    <main class="main">
+      <div class="topbar">
+        <div>
+          <span class="eyebrow">Machine Learning</span>
+          <h1>Previsões e modelos</h1>
+          <p class="subtitle">Pipeline real: pré-processamento → split 80/20 → treino (Prophet, ARIMA, Random Forest, Isolation Forest) → avaliação (MAPE/RMSE) → deploy.</p>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:20px;">
+        <div class="card-header">
+          <h3>Treinar modelo a partir de um CSV</h3>
+          <span class="hint">colunas obrigatórias: data, tipo, valor — categoria é opcional</span>
+        </div>
+        <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+          <input type="file" id="csv-input" accept=".csv" class="input" style="max-width:340px;" />
+          <select class="input" id="granularidade-select" style="max-width:180px;">
+            <option value="diaria">Diária</option>
+            <option value="semanal">Semanal (mais estável)</option>
+          </select>
+          <button class="btn btn-primary" id="treinar-btn">Treinar modelo</button>
+          <span id="treino-status" class="hint"></span>
+        </div>
+        <p class="hint" style="margin-top:10px;">A granularidade semanal agrega receitas/despesas por semana — mais estável quando há muita variação dia a dia, mas exige mais histórico (idealmente 6+ meses) e funciona melhor quando os lançamentos recorrentes do negócio seguem um ciclo semanal.</p>
+        <div class="form-error" id="form-error" style="margin-top:14px;"></div>
+      </div>
+
+      <div class="grid grid-3" style="margin-bottom:20px;" id="metricas-grid">
+        <div class="empty-state" style="grid-column: 1 / -1;" id="metricas-empty">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 17l6-6 4 4 8-9M3 3v18h18" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <p>Nenhum modelo treinado ainda. Envie um CSV com seu histórico financeiro para começar.</p>
+        </div>
+      </div>
+
+      <div class="grid grid-2">
+        <div class="card">
+          <div class="card-header">
+            <h3>Previsão de fluxo de caixa (30 dias)</h3>
+            <span class="badge badge-violet" id="badge-modelo">—</span>
+          </div>
+          <div style="height:280px;"><canvas id="forecast-chart"></canvas></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h3>Testar categorização automática</h3></div>
+          <p class="hint" style="margin-bottom:16px;">Informe uma transação hipotética e veja qual categoria o Random Forest prevê.</p>
+          <div class="field">
+            <label for="cat-valor">Valor (R$)</label>
+            <input class="input" id="cat-valor" type="number" step="0.01" placeholder="0,00" />
+          </div>
+          <div class="field">
+            <label for="cat-data">Data</label>
+            <input class="input" id="cat-data" type="date" />
+          </div>
+          <div class="field">
+            <label for="cat-tipo">Tipo</label>
+            <select class="input" id="cat-tipo">
+              <option value="despesa">Despesa</option>
+              <option value="receita">Receita</option>
+            </select>
+          </div>
+          <button class="btn btn-secondary btn-block" id="categorizar-btn">Prever categoria</button>
+          <div id="categoria-resultado" style="margin-top:14px;"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script>
+    requireAuth();
+    renderSidebar("previsoes.html");
+
+    let chartInstance = null;
+
+    function renderMetricas(metricas) {
+      const grid = document.getElementById("metricas-grid");
+      const prev = metricas.previsao || {};
+      const granLabel = metricas.granularidade === "semanal" ? "Semanal" : "Diária";
+      const cards = Object.entries(prev)
+        .map(([nome, m]) => {
+          const ok = m.aceitavel;
+          return `
+          <div class="card">
+            <div class="card-header">
+              <h3>${nome}</h3>
+              <span class="badge ${ok ? "badge-success" : "badge-warning"}">${ok ? "aceitável" : "acima do limite"}</span>
+            </div>
+            <span class="badge badge-blue" style="margin-bottom:12px; display:inline-flex;">granularidade: ${granLabel}</span>
+            ${
+              m.mape != null
+                ? `<div class="kpi-label" style="margin-top:12px;">MAPE</div><div class="kpi-value mono">${m.mape}%</div>
+                   <div class="kpi-label" style="margin-top:12px;">RMSE</div><div class="kpi-value mono">${m.rmse}</div>`
+                : `<p style="color:var(--danger);">${m.erro || "Falha ao treinar"}</p>`
+            }
+          </div>`;
+        })
+        .join("");
+
+      const classif = metricas.classificacao || {};
+      const classifCard = `
+        <div class="card">
+          <div class="card-header">
+            <h3>Classificação (Random Forest)</h3>
+            <span class="badge badge-blue">${metricas.total_registros} registros</span>
+          </div>
+          <div class="kpi-label">Acurácia de categorização</div>
+          <div class="kpi-value mono">${classif.acuracia != null ? classif.acuracia + "%" : "—"}</div>
+          <div class="kpi-label" style="margin-top:12px;">Anomalias detectadas (Isolation Forest)</div>
+          <div class="kpi-value mono">${metricas.anomalias_detectadas}</div>
+        </div>`;
+
+      grid.innerHTML = cards + classifCard;
+    }
+
+    function chartTheme() {
+      const styles = getComputedStyle(document.documentElement);
+      return {
+        violet: styles.getPropertyValue("--violet-400").trim(),
+        text: styles.getPropertyValue("--text-secondary").trim(),
+        grid: "rgba(255,255,255,0.06)",
+      };
+    }
+
+    async function carregarPrevisaoEMetricas() {
+      let metricas;
+      try {
+        metricas = await MLAPI.metricas();
+        document.getElementById("metricas-empty")?.classList.add("hidden");
+        renderMetricas(metricas);
+      } catch (_) {
+        return; // sem modelo treinado ainda
+      }
+
+      try {
+        const horizonte = metricas.granularidade === "semanal" ? 12 : 30;
+        const resp = await MLAPI.prever(horizonte);
+        document.getElementById("badge-modelo").textContent = resp.modelo_utilizado;
+        const theme = chartTheme();
+        const ctx = document.getElementById("forecast-chart").getContext("2d");
+        if (chartInstance) chartInstance.destroy();
+        chartInstance = new Chart(ctx, {
+          type: "line",
+          data: {
+            labels: resp.previsao.map((p) => formatDate(p.data)),
+            datasets: [{
+              label: "Fluxo previsto",
+              data: resp.previsao.map((p) => p.fluxo_previsto),
+              borderColor: theme.violet,
+              backgroundColor: "rgba(124,58,237,0.15)",
+              fill: true, tension: 0.35, pointRadius: 0, borderWidth: 2.5,
+            }],
+          },
+          options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+              x: { ticks: { color: theme.text, maxTicksLimit: 8 }, grid: { display: false } },
+              y: { ticks: { color: theme.text }, grid: { color: theme.grid } },
+            },
+          },
+        });
+      } catch (_) { /* sem previsão disponível */ }
+    }
+
+    document.getElementById("treinar-btn").addEventListener("click", async () => {
+      const input = document.getElementById("csv-input");
+      const status = document.getElementById("treino-status");
+      const errorBox = document.getElementById("form-error");
+      errorBox.classList.remove("visible");
+
+      if (!input.files.length) {
+        errorBox.textContent = "Selecione um arquivo CSV.";
+        errorBox.classList.add("visible");
+        return;
+      }
+
+      status.innerHTML = '<span class="spinner"></span> Treinando (Prophet, ARIMA, Random Forest, Isolation Forest)...';
+      try {
+        const granularidade = document.getElementById("granularidade-select").value;
+        const metricas = await MLAPI.uploadCsv(input.files[0], granularidade);
+        document.getElementById("metricas-empty")?.classList.add("hidden");
+        renderMetricas(metricas);
+        showToast("Modelo treinado com sucesso.");
+        status.textContent = "";
+        carregarPrevisaoEMetricas();
+      } catch (err) {
+        errorBox.textContent = err.message;
+        errorBox.classList.add("visible");
+        status.textContent = "";
+      }
+    });
+
+    document.getElementById("categorizar-btn").addEventListener("click", async () => {
+      const resultado = document.getElementById("categoria-resultado");
+      const valor = parseFloat(document.getElementById("cat-valor").value);
+      const data = document.getElementById("cat-data").value;
+      const tipo = document.getElementById("cat-tipo").value;
+
+      if (!valor || !data) {
+        resultado.innerHTML = `<p style="color:var(--danger); font-size:13px;">Preencha valor e data.</p>`;
+        return;
+      }
+
+      try {
+        const resp = await MLAPI.categorizar(valor, data, tipo);
+        resultado.innerHTML = resp.categoria_prevista
+          ? `<span class="badge badge-success">Categoria prevista: ${resp.categoria_prevista}</span>`
+          : `<p style="color:var(--text-muted); font-size:13px;">Modelo de classificação não disponível (poucos dados de treino).</p>`;
+      } catch (err) {
+        resultado.innerHTML = `<p style="color:var(--danger); font-size:13px;">${err.message}</p>`;
+      }
+    });
+
+    carregarPrevisaoEMetricas();
+  </script>
+</body>
+</html>
