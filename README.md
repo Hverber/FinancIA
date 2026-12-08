@@ -5,28 +5,7 @@ ARIMA), categorização automática de transações (Random Forest) e detecção
 de anomalias (Isolation Forest), com arquitetura de microsserviços em
 FastAPI e frontend web.
 
-## O que mudou nesta versão
 
-- **`backend/ml_api`**: o motor de ML deixou de ser uma heurística de média
-  simples e passou a treinar de fato Prophet e ARIMA (escolhendo o de menor
-  MAPE via holdout 80/20), Random Forest para categorização de transações e
-  Isolation Forest para detecção de anomalias — reproduzindo o Algoritmo 1
-  do artigo. Corrigido também o bug de import `preprocess` vs `prepocess`.
-- **Granularidade diária/semanal**: `/ml/upload-csv` e `/ml/treinar` aceitam
-  `granularidade=diaria` (padrão) ou `granularidade=semanal`. Ver
-  `nota_para_o_artigo.txt` para um achado relevante sobre esse ponto.
-- **MAPE robusto**: pontos com valor real muito próximo de zero (comum em
-  fluxo de caixa líquido, que oscila entre positivo e negativo) deixaram de
-  inflar artificialmente o MAPE — agora só entram no cálculo pontos com
-  |valor| ≥ 10% da escala média da série.
-- **`backend/api_principal`**: `listar_transacoes` agora serializa os
-  registros corretamente (antes retornava objetos ORM, o que quebrava a
-  resposta da API); CORS habilitado.
-- **`backend/api_fiscal` / `backend/api_alerta`**: CORS habilitado para
-  permitir chamadas do frontend.
-- **`frontend/`**: interface web completa (antes inexistente), com 6 telas:
-  login, cadastro, dashboard, lançamentos, previsões (ML, com seletor de
-  granularidade) e fiscal/alertas.
 
 ## Como rodar o backend
 
